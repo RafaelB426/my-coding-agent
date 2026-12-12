@@ -47,3 +47,27 @@ def read_file(path: str) -> str:
         return f"Error: the file '{path}' does not exist."
     except Exception as error:
         return f"Error: could not read '{path}': {error}"
+
+
+def write_file(path: str, content: str) -> str:
+    """Create a new file, or completely replace an existing file, with the given content.
+
+    Args:
+        path: The file to write, for example "hello.py".
+        content: The full text to put in the file.
+    """
+    # Lock: never let the agent overwrite secret files
+    if os.path.basename(path) in BLOCKED_FILES:
+        return f"Error: writing to '{path}' is not allowed because it contains secrets."
+
+    try:
+        # If the path includes a folder (like "src/app.py"), create that folder first
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(content)
+        return f"Success: wrote {len(content)} characters to '{path}'."
+    except Exception as error:
+        return f"Error: could not write '{path}': {error}"
