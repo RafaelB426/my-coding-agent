@@ -1,0 +1,40 @@
+# My Coding Agent
+
+A lightweight, terminal-based AI coding agent built from scratch in Python, powered by the free Google Gemini API. It's a mini version of tools like Claude Code.
+
+> 🚧 **Work in progress.** Built milestone by milestone.
+
+## Features
+
+- [x] Interactive chat loop in the terminal, with conversation memory
+- [ ] Tools: list, read, and create/edit files
+- [ ] Safety guardrails: locked to the project folder, plus `[y/n]` approval with a diff preview
+- [ ] Self-healing test loop: runs `pytest`, reads errors, fixes code, and re-runs until tests pass
+
+## Setup
+
+1. Clone this repository and open the folder.
+2. Create and activate a virtual environment:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+3. Install dependencies:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+4. Get a free API key from [Google AI Studio](https://aistudio.google.com/apikey) and create a `.env` file:
+   ```
+   GEMINI_API_KEY=your-key-here
+   ```
+5. Run the agent:
+   ```powershell
+   python main.py
+   ```
+   Type `exit` or `quit` to leave.
+
+## Tech Stack
+
+- Python 3.12
+- [google-genai](https://pypi.org/project/google-genai/) (Gemini API)
+- python-dotenv (loads the API key from `.env`)
