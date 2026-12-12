@@ -27,7 +27,7 @@ print("Coding Agent ready! Type 'exit' to quit.")
 while True:
     user_input = input("\nYou: ")
 
-    if user_input.strip().lower() == "exit":
+    if user_input.strip().lower() in ("exit","quit"):
         print("Goodbye!")
         break
 
