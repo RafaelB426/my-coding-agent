@@ -1,0 +1,10 @@
+# Secrets: never upload these
+.env
+
+# Private toolbox (anyone can rebuild it from requirements.txt)
+.venv/
+
+# Python's auto-generated cache files
+__pycache__/
+*.pyc
+.pytest_cache/
