@@ -4,6 +4,9 @@
 # Private toolbox (anyone can rebuild it from requirements.txt)
 .venv/
 
+# VS Code's personal settings for this computer
+.vscode/
+
 # Python's auto-generated cache files
 __pycache__/
 *.pyc
