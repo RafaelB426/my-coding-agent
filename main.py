@@ -1,10 +1,28 @@
 import os
+import time
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import errors, types
+
+from tools import list_files, read_file, write_file
 
 # Which Gemini model to use ("flash-lite" = fast and free-tier friendly)
 MODEL = "gemini-3.5-flash-lite"
+
+# The playbook: tool name -> the Python function that runs it
+TOOLS = {
+    "list_files": list_files,
+    "read_file": read_file,
+    "write_file": write_file,
+}
+
+# Standing instructions the AI follows for the whole conversation
+SYSTEM_PROMPT = (
+    "You are a helpful coding agent working inside the user's project folder. "
+    "Use your tools to look at and change files. "
+    "Always read a file before editing it. Keep your answers short and clear."
+)
 
 # 1. Load the secret key from the .env file
 load_dotenv()
@@ -18,18 +36,70 @@ if not api_key:
 # 2. Create a "client": our phone line to Google's AI
 client = genai.Client(api_key=api_key)
 
-# 3. Start a chat session (it remembers everything said so far)
-chat = client.chats.create(model=MODEL)
+# 3. Start a chat session that knows about our tools
+config = types.GenerateContentConfig(
+    system_instruction=SYSTEM_PROMPT,
+    tools=list(TOOLS.values()),
+    # We run the tools ourselves (instead of letting the library do it secretly)
+    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+)
+chat = client.chats.create(model=MODEL, config=config)
+
+
+def send(message):
+    """Send a message to the AI. If Google's servers are busy, wait and retry."""
+    for attempt in range(1, 4):  # attempts 1, 2, 3
+        try:
+            return chat.send_message(message)
+        except errors.ServerError:
+            if attempt == 3:
+                raise  # Out of retries: give up and let the error through
+            wait = attempt * 5  # wait longer each time: 5s, then 10s
+            print(f"  [busy] Google's servers are busy. Retrying in {wait}s...")
+            time.sleep(wait)
+
+
+def run_tool(call):
+    """Run one tool the AI asked for and return the result as text."""
+    args = call.args or {}
+    print(f"  [tool] {call.name}({args})")
+
+    tool = TOOLS.get(call.name)
+    if tool is None:
+        return f"Error: unknown tool '{call.name}'."
+
+    try:
+        return tool(**args)
+    except Exception as error:
+        return f"Error: tool '{call.name}' failed: {error}"
+
 
 print("Coding Agent ready! Type 'exit' to quit.")
 
-# 4. The chat loop: repeat forever until the user types 'exit'
+# 4. The chat loop: repeat forever until the user types 'exit' or 'quit'
 while True:
     user_input = input("\nYou: ")
 
-    if user_input.strip().lower() in ("exit","quit"):
+    if user_input.strip().lower() in ("exit", "quit"):
         print("Goodbye!")
         break
 
-    response = chat.send_message(user_input)
-    print(f"\nAgent: {response.text}")
+    try:
+        response = send(user_input)
+
+        # 5. The agent loop: while the AI keeps asking for tools, run them
+        #    and send the results back, until it gives a final text answer
+        while response.function_calls:
+            results = []
+            for call in response.function_calls:
+                output = run_tool(call)
+                results.append(
+                    types.Part.from_function_response(name=call.name, response={"result": output})
+                )
+            response = send(results)
+
+        print(f"\nAgent: {response.text}")
+
+    except errors.APIError as error:
+        # Don't crash the whole agent: report the problem and keep chatting
+        print(f"\n[error] Couldn't reach the AI ({error.code} {error.status}). Please try again.")
