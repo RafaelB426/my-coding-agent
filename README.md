@@ -7,7 +7,9 @@ A lightweight, terminal-based AI coding agent built from scratch in Python, powe
 ## Features
 
 - [x] Interactive chat loop in the terminal, with conversation memory
-- [ ] Tools: list, read, and create/edit files
+- [x] Tools: list, read, and create/edit files (the AI decides when to call them)
+- [x] Secret files like `.env` are blocked from being read or overwritten
+- [x] Automatic retry when the AI servers are busy
 - [ ] Safety guardrails: locked to the project folder, plus `[y/n]` approval with a diff preview
 - [ ] Self-healing test loop: runs `pytest`, reads errors, fixes code, and re-runs until tests pass
 
