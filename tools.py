@@ -1,3 +1,4 @@
+import difflib
 import os
 
 # Folders the agent doesn't need to see (clutter or private stuff)
@@ -21,6 +22,30 @@ def is_inside_project(path: str) -> bool:
     except ValueError:
         # Happens when the paths are on different drives (like C: vs D:)
         return False
+
+
+def ask_permission(question: str) -> bool:
+    """Ask the human a yes/no question. Only 'y' or 'yes' counts as yes."""
+    answer = input(f"{question} [y/n]: ")
+    return answer.strip().lower() in ("y", "yes")
+
+
+def show_diff(path: str, old: str, new: str) -> None:
+    """Print the changes between the old and new text: red = removed, green = added."""
+    changes = difflib.unified_diff(
+        old.splitlines(),
+        new.splitlines(),
+        fromfile=f"{path} (before)",
+        tofile=f"{path} (after)",
+        lineterm="",
+    )
+    for line in changes:
+        if line.startswith("+") and not line.startswith("+++"):
+            print(f"\033[32m{line}\033[0m")  # green
+        elif line.startswith("-") and not line.startswith("---"):
+            print(f"\033[31m{line}\033[0m")  # red
+        else:
+            print(line)
 
 
 def list_files(directory: str = ".") -> str:
@@ -88,6 +113,21 @@ def write_file(path: str, content: str) -> str:
         return f"Error: writing to '{path}' is not allowed because it contains secrets."
 
     try:
+        # Get the file's current text (empty if it's a brand-new file)
+        old_content = ""
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as file:
+                old_content = file.read()
+
+        if old_content == content:
+            return f"No changes needed: '{path}' already has this content."
+
+        # Show the human a preview and ask before changing anything
+        print(f"\n  The agent wants to write to '{path}':")
+        show_diff(path, old_content, content)
+        if not ask_permission("  Apply this change?"):
+            return "The user declined this change. Ask them what they would like instead."
+
         # If the path includes a folder (like "src/app.py"), create that folder first
         folder = os.path.dirname(path)
         if folder:
