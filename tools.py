@@ -6,6 +6,22 @@ IGNORED = {".git", ".venv", "__pycache__", ".pytest_cache"}
 # Files the agent is never allowed to read (they hold secrets)
 BLOCKED_FILES = {".env"}
 
+# The fence: the project folder the agent was started in.
+# realpath = the full, real address; normcase = ignore upper/lower case (Windows)
+PROJECT_ROOT = os.path.normcase(os.path.realpath(os.getcwd()))
+
+
+def is_inside_project(path: str) -> bool:
+    """Return True only if the path stays inside the project folder."""
+    # Turn any path (even sneaky ones with "..") into its full, real address
+    full_path = os.path.normcase(os.path.realpath(path))
+    try:
+        # commonpath = the longest folder both addresses share
+        return os.path.commonpath([PROJECT_ROOT, full_path]) == PROJECT_ROOT
+    except ValueError:
+        # Happens when the paths are on different drives (like C: vs D:)
+        return False
+
 
 def list_files(directory: str = ".") -> str:
     """List the files and folders inside a directory.
@@ -13,6 +29,9 @@ def list_files(directory: str = ".") -> str:
     Args:
         directory: The folder to look in. Use "." for the main project folder.
     """
+    if not is_inside_project(directory):
+        return f"Error: '{directory}' is outside the project folder. Access denied."
+
     try:
         names = sorted(os.listdir(directory))
     except FileNotFoundError:
@@ -36,6 +55,10 @@ def read_file(path: str) -> str:
     Args:
         path: The file to read, for example "main.py".
     """
+    # Fence: refuse anything outside the project folder
+    if not is_inside_project(path):
+        return f"Error: '{path}' is outside the project folder. Access denied."
+
     # Lock: refuse to open secret files, even if they're inside another folder
     if os.path.basename(path) in BLOCKED_FILES:
         return f"Error: reading '{path}' is not allowed because it contains secrets."
@@ -56,6 +79,10 @@ def write_file(path: str, content: str) -> str:
         path: The file to write, for example "hello.py".
         content: The full text to put in the file.
     """
+    # Fence: refuse anything outside the project folder
+    if not is_inside_project(path):
+        return f"Error: '{path}' is outside the project folder. Access denied."
+
     # Lock: never let the agent overwrite secret files
     if os.path.basename(path) in BLOCKED_FILES:
         return f"Error: writing to '{path}' is not allowed because it contains secrets."
