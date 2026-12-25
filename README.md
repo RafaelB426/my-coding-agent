@@ -12,7 +12,18 @@ A lightweight, terminal-based AI coding agent built from scratch in Python, powe
 - [x] Automatic retry when the AI servers are busy
 - [x] Path sandbox: tools can't read or write outside the project folder (blocks `../` path traversal)
 - [x] Human in the loop: every file write shows a colored diff and needs `[y/n]` approval (safe by default)
-- [ ] Self-healing test loop: runs `pytest`, reads errors, fixes code, and re-runs until tests pass
+- [x] Self-healing test loop: runs `pytest`, reads errors, fixes code, and re-runs until tests pass
+- [x] Running commands also needs `[y/n]` approval, and a step limit stops endless tool loops
+
+## Try the self-healing demo
+
+The `demo/` folder holds a calculator with 3 planted bugs. Start the agent and type:
+
+```
+Run the tests in demo, then fix the bugs in demo/calculator.py until all tests pass
+```
+
+The agent runs the tests, reads the failures, proposes a fix (shown as a diff for your approval), then re-runs the tests until they all pass.
 
 ## Setup
 
