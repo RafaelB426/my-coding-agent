@@ -1,5 +1,7 @@
 import difflib
 import os
+import subprocess
+import sys
 
 # Folders the agent doesn't need to see (clutter or private stuff)
 IGNORED = {".git", ".venv", "__pycache__", ".pytest_cache"}
@@ -138,3 +140,33 @@ def write_file(path: str, content: str) -> str:
         return f"Success: wrote {len(content)} characters to '{path}'."
     except Exception as error:
         return f"Error: could not write '{path}': {error}"
+
+
+def run_tests(path: str = ".") -> str:
+    """Run the pytest tests in a file or folder and return the results.
+
+    Args:
+        path: The test file or folder to run, for example "demo".
+    """
+    # Fence: only run tests inside the project (and don't allow sneaky "-" options)
+    if path.startswith("-") or not is_inside_project(path):
+        return f"Error: '{path}' is not a valid test path inside the project."
+
+    # Human in the loop: running commands needs permission too
+    print(f"\n  The agent wants to run: pytest {path}")
+    if not ask_permission("  Run this command?"):
+        return "The user declined to run the tests."
+
+    # sys.executable = the same Python that's running this agent (from .venv)
+    command = [sys.executable, "-m", "pytest", path, "-q", "--tb=short"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "Error: the tests took longer than 60 seconds and were stopped."
+
+    # returncode 0 = every test passed; anything else = something failed
+    status = "ALL TESTS PASSED" if result.returncode == 0 else "SOME TESTS FAILED"
+    output = result.stdout + result.stderr
+    print(f"  [tests] {status}")
+    # Only send the last 4000 characters so we don't flood the AI
+    return f"{status}\n\n{output[-4000:]}"
