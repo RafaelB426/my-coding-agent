@@ -1,19 +1,39 @@
 # My Coding Agent
 
-A lightweight, terminal-based AI coding agent built from scratch in Python, powered by the free Google Gemini API. It's a mini version of tools like Claude Code.
-
-> 🚧 **Work in progress.** Built milestone by milestone.
+A lightweight, terminal-based AI coding agent built from scratch in Python, powered by the free Google Gemini API. It's a mini version of tools like Claude Code: it reads your project, edits files, and fixes failing tests by itself, with you approving every change.
 
 ## Features
 
-- [x] Interactive chat loop in the terminal, with conversation memory
-- [x] Tools: list, read, and create/edit files (the AI decides when to call them)
-- [x] Secret files like `.env` are blocked from being read or overwritten
-- [x] Automatic retry when the AI servers are busy
-- [x] Path sandbox: tools can't read or write outside the project folder (blocks `../` path traversal)
-- [x] Human in the loop: every file write shows a colored diff and needs `[y/n]` approval (safe by default)
-- [x] Self-healing test loop: runs `pytest`, reads errors, fixes code, and re-runs until tests pass
-- [x] Running commands also needs `[y/n]` approval, and a step limit stops endless tool loops
+- **Interactive chat** in the terminal, with conversation memory
+- **File tools:** list, read, and create/edit files. The AI decides when to call them.
+- **Self-healing tests:** runs `pytest`, reads the failures, fixes the code, and re-runs until all tests pass
+- **Safety guardrails**
+  - **Path sandbox:** tools can't reach outside the project folder (blocks `../` path traversal)
+  - **Secret lock:** `.env` files can never be read or overwritten
+  - **Human in the loop:** every file write shows a colored diff, and every command needs `[y/n]` approval (safe by default)
+  - **Step limit:** caps tool rounds per message so the agent can't loop forever
+- **Resilient:** automatically retries with backoff when the AI servers are busy
+
+## How it works
+
+The AI never touches your computer directly. It *asks* for a tool, and the Python code decides whether to run it:
+
+```
+You type a message
+      │
+      ▼
+┌─────────────┐   "run read_file('main.py')"   ┌──────────────────────┐
+│  Gemini AI  │ ─────────────────────────────▶ │  Python (main.py)    │
+│  (decides)  │                                │  1. safety checks    │
+│             │ ◀───────────────────────────── │  2. ask you [y/n]    │
+└─────────────┘        tool result             │  3. run the tool     │
+      │                                        └──────────────────────┘
+      │  repeats until the AI stops asking for tools
+      ▼
+Final answer printed
+```
+
+This **agent loop** lives in `main.py`. The tools and all safety checks live in `tools.py`. Safety is enforced in code rather than in the prompt, so the agent stays protected even if the AI is confused or tricked by prompt injection.
 
 ## Try the self-healing demo
 
@@ -47,8 +67,26 @@ The agent runs the tests, reads the failures, proposes a fix (shown as a diff fo
    ```
    Type `exit` or `quit` to leave.
 
+## Running the tests
+
+The safety guardrails have their own unit tests:
+
+```powershell
+pytest
+```
+
+## Project structure
+
+```
+main.py              Chat loop + agent loop (talks to Gemini, runs tools, retries)
+tools.py             The tools and safety checks (sandbox, secret lock, diff + approval)
+tests/test_tools.py  Unit tests for the safety guardrails
+demo/                Buggy calculator + tests for the self-healing demo
+```
+
 ## Tech Stack
 
 - Python 3.12
-- [google-genai](https://pypi.org/project/google-genai/) (Gemini API)
-- python-dotenv (loads the API key from `.env`)
+- [google-genai](https://pypi.org/project/google-genai/) (Gemini API, function calling)
+- pytest (testing)
+- python-dotenv (keeps the API key out of the code)
