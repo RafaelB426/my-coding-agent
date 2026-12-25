@@ -32,7 +32,7 @@ SYSTEM_PROMPT = (
 )
 
 # 1. Load the secret key from the .env file
-load_dotenv()
+load_dotenv(override=True)  # override=True: the .env file always wins over old copies
 api_key = os.getenv("GEMINI_API_KEY")
 
 # Stop early with a clear message if the key is missing
