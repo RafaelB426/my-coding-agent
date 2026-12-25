@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 
-from tools import list_files, read_file, write_file
+from tools import list_files, read_file, run_tests, write_file
 
 # Which Gemini model to use ("flash-lite" = fast and free-tier friendly)
 MODEL = "gemini-3.5-flash-lite"
@@ -15,13 +15,20 @@ TOOLS = {
     "list_files": list_files,
     "read_file": read_file,
     "write_file": write_file,
+    "run_tests": run_tests,
 }
+
+# Safety cap: the most tool rounds allowed for one message (prevents endless loops)
+MAX_TOOL_ROUNDS = 15
 
 # Standing instructions the AI follows for the whole conversation
 SYSTEM_PROMPT = (
     "You are a helpful coding agent working inside the user's project folder. "
     "Use your tools to look at and change files. "
-    "Always read a file before editing it. Keep your answers short and clear."
+    "Always read a file before editing it. Keep your answers short and clear. "
+    "When asked to fix failing tests: run the tests, read the errors, fix the code "
+    "with write_file, then run the tests again. Repeat until all tests pass. "
+    "Fix the code, not the tests."
 )
 
 # 1. Load the secret key from the .env file
@@ -89,10 +96,15 @@ while True:
 
         # 5. The agent loop: while the AI keeps asking for tools, run them
         #    and send the results back, until it gives a final text answer
+        rounds = 0
         while response.function_calls:
+            rounds += 1
             results = []
             for call in response.function_calls:
-                output = run_tool(call)
+                if rounds > MAX_TOOL_ROUNDS:
+                    output = "Error: step limit reached. Stop using tools and summarize your progress."
+                else:
+                    output = run_tool(call)
                 results.append(
                     types.Part.from_function_response(name=call.name, response={"result": output})
                 )
