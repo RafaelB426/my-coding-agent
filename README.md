@@ -10,7 +10,8 @@ A lightweight, terminal-based AI coding agent built from scratch in Python, powe
 - [x] Tools: list, read, and create/edit files (the AI decides when to call them)
 - [x] Secret files like `.env` are blocked from being read or overwritten
 - [x] Automatic retry when the AI servers are busy
-- [ ] Safety guardrails: locked to the project folder, plus `[y/n]` approval with a diff preview
+- [x] Path sandbox: tools can't read or write outside the project folder (blocks `../` path traversal)
+- [x] Human in the loop: every file write shows a colored diff and needs `[y/n]` approval (safe by default)
 - [ ] Self-healing test loop: runs `pytest`, reads errors, fixes code, and re-runs until tests pass
 
 ## Setup
