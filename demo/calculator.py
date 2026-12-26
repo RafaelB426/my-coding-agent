@@ -16,6 +16,6 @@ def biggest(numbers):
     """Return the largest number in the list."""
     result = 0
     for n in numbers:
-        if n > result:
+        if n > result:  # noqa: PLR1730 - keep the simple loop for the demo
             result = n
     return result

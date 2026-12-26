@@ -95,7 +95,7 @@ def read_file(path: str) -> str:
             return file.read()
     except FileNotFoundError:
         return f"Error: the file '{path}' does not exist."
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - tell the AI about any failure, don't crash
         return f"Error: could not read '{path}': {error}"
 
 
@@ -138,7 +138,7 @@ def write_file(path: str, content: str) -> str:
         with open(path, "w", encoding="utf-8") as file:
             file.write(content)
         return f"Success: wrote {len(content)} characters to '{path}'."
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - tell the AI about any failure, don't crash
         return f"Error: could not write '{path}': {error}"
 
 
@@ -160,7 +160,8 @@ def run_tests(path: str = ".") -> str:
     # sys.executable = the same Python that's running this agent (from .venv)
     command = [sys.executable, "-m", "pytest", path, "-q", "--tb=short"]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=60)
+        # check=False: failing tests are a normal result here, not a crash
+        result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         return "Error: the tests took longer than 60 seconds and were stopped."
 

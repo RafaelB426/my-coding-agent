@@ -1,5 +1,7 @@
 # My Coding Agent
 
+[![CI](https://github.com/RafaelB426/my-coding-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RafaelB426/my-coding-agent/actions/workflows/ci.yml)
+
 A lightweight, terminal-based AI coding agent built from scratch in Python, powered by the free Google Gemini API. It's a mini version of tools like Claude Code: it reads your project, edits files, and fixes failing tests by itself, with you approving every change.
 
 ## Features
@@ -48,15 +50,17 @@ The agent runs the tests, reads the failures, proposes a fix (shown as a diff fo
 ## Setup
 
 1. Clone this repository and open the folder.
-2. Create and activate a virtual environment:
+2. Create and activate a virtual environment (Python 3.12):
    ```powershell
    python -m venv .venv
    .\.venv\Scripts\Activate.ps1
    ```
+   On Linux, activate it with `source .venv/bin/activate` instead.
 3. Install dependencies:
    ```powershell
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
+   This installs the agent plus pytest, which the agent needs to run tests for you. (`requirements.txt` alone is enough for chatting and editing files.)
 4. Get a free API key from [Google AI Studio](https://aistudio.google.com/apikey) and create a `.env` file:
    ```
    GEMINI_API_KEY=your-key-here
@@ -73,7 +77,10 @@ The safety guardrails have their own unit tests:
 
 ```powershell
 pytest
+ruff check .
 ```
+
+`ruff` looks for common code mistakes. GitHub runs both commands on Windows and Linux for every pull request and every push to `main`.
 
 ## Project structure
 

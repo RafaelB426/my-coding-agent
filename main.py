@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 
 from dotenv import load_dotenv
@@ -38,7 +39,7 @@ api_key = os.getenv("GEMINI_API_KEY")
 # Stop early with a clear message if the key is missing
 if not api_key:
     print("Error: GEMINI_API_KEY not found. Add it to your .env file.")
-    exit()
+    sys.exit()
 
 # 2. Create a "client": our phone line to Google's AI
 client = genai.Client(api_key=api_key)
@@ -77,7 +78,7 @@ def run_tool(call):
 
     try:
         return tool(**args)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - tell the AI about any tool failure, don't crash
         return f"Error: tool '{call.name}' failed: {error}"
 
 

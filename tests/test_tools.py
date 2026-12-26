@@ -2,7 +2,6 @@
 
 from tools import is_inside_project, list_files, read_file, write_file
 
-
 # --- The fence: paths must stay inside the project folder ---
 
 def test_paths_inside_project_are_allowed():
