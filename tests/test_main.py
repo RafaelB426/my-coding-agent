@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 import main
 
 
@@ -38,3 +40,34 @@ def test_run_turn_runs_the_tool_and_returns_the_final_text(monkeypatch):
     assert first == "say hi to Sam"
     assert second[0].function_response.name == "greet"
     assert second[0].function_response.response == {"result": "hi Sam"}
+
+
+# --- The step limit: the agent must stop, even if the AI never does ---
+
+@pytest.fixture
+def count_tool(monkeypatch):
+    """Set the limit to 3 rounds and add a tool that remembers each time it runs."""
+    runs = []
+    monkeypatch.setattr(main, "MAX_TOOL_ROUNDS", 3)
+    monkeypatch.setitem(main.TOOLS, "count", lambda: runs.append("ran") or "ok")
+    return runs
+
+
+def test_step_limit_stops_an_ai_that_never_stops_asking_for_tools(count_tool):
+    # If the limit is broken, the AI runs out of replies and says "never stopped"
+    chat = FakeChat([tool_reply("count")] * 50 + [text_reply("never stopped")])
+
+    answer = main.run_turn(chat, "loop forever")
+
+    assert "step limit" in answer
+    assert len(count_tool) == 3
+    # 1 for the user's message + 3 tool rounds + 1 last chance to sum up
+    assert len(chat.messages) == 5
+
+
+def test_step_limit_gives_the_ai_one_last_call_to_sum_up(count_tool):
+    chat = FakeChat([tool_reply("count")] * 4 + [text_reply("Here is my progress")])
+
+    assert main.run_turn(chat, "do a lot") == "Here is my progress"
+    assert len(count_tool) == 3
+    assert len(chat.messages) == 5
