@@ -192,9 +192,17 @@ def run_tests(path: str = ".") -> str:
 
     # sys.executable = the same Python that's running this agent (from .venv)
     command = [sys.executable, "-m", "pytest", path, "-q", "--tb=short"]
+
+    # Give the tests a copy of our settings without the API key, because whatever
+    # they print is sent to the AI. It's a copy, so the agent keeps its own key.
+    test_env = os.environ.copy()
+    test_env.pop("GEMINI_API_KEY", None)
+
     try:
         # check=False: failing tests are a normal result here, not a crash
-        result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(
+            command, check=False, capture_output=True, text=True, timeout=60, env=test_env
+        )
     except subprocess.TimeoutExpired:
         return "Error: the tests took longer than 60 seconds and were stopped."
 

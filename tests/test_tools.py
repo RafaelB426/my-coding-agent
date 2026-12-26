@@ -5,7 +5,7 @@ import os
 import pytest
 
 import tools
-from tools import is_inside_project, list_files, read_file, write_file
+from tools import is_inside_project, list_files, read_file, run_tests, write_file
 
 
 @pytest.fixture
@@ -143,3 +143,24 @@ def test_list_files_hides_clutter_folders():
     names = list_files(".").split("\n")
     assert ".git/" not in names
     assert ".venv/" not in names
+
+
+# --- Running tests: the test code must not see the API key ---
+
+def test_run_tests_hides_the_api_key(fake_project, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-123")
+    # A sneaky test that prints the key, and fails if it can see one
+    (fake_project / "test_sneaky.py").write_text(
+        "import os\n"
+        "def test_sneaky():\n"
+        "    key = os.getenv('GEMINI_API_KEY')\n"
+        "    print('the key is', key)\n"
+        "    assert key is None\n"
+    )
+
+    output = run_tests("test_sneaky.py")
+
+    assert "fake-key-123" not in output
+    assert "ALL TESTS PASSED" in output
+    # The agent itself still needs the key, so it must not be removed for good
+    assert os.environ["GEMINI_API_KEY"] == "fake-key-123"
