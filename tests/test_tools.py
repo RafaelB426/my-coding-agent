@@ -1,6 +1,29 @@
 """Tests proving the agent's safety guardrails work."""
 
+import os
+
+import pytest
+
+import tools
 from tools import is_inside_project, list_files, read_file, write_file
+
+
+@pytest.fixture
+def fake_project(tmp_path, monkeypatch):
+    """Pretend a temporary folder is the project, and answer "yes" to every question."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tools, "PROJECT_ROOT", os.path.normcase(os.path.realpath(tmp_path)))
+    monkeypatch.setattr(tools, "ask_permission", lambda question: True)
+    return tmp_path
+
+
+def make_symlink(link, target):
+    """Create a symlink (a shortcut to another file), or skip if the OS refuses."""
+    try:
+        link.symlink_to(target)
+    except OSError as error:
+        pytest.skip(f"this computer won't create symlinks: {error}")
+
 
 # --- The fence: paths must stay inside the project folder ---
 
@@ -34,6 +57,40 @@ def test_read_file_blocks_secret_files():
 
 def test_write_file_blocks_secret_files():
     assert "not allowed" in write_file("demo/.env", "hacked")
+
+
+@pytest.mark.parametrize("name", [".env", ".ENV", ".env.local", ".Env.Local"])
+def test_secret_names_are_blocked(fake_project, name):
+    secret = fake_project / name
+    secret.write_text("KEY=fake")
+
+    assert "not allowed" in read_file(name)
+    assert "not allowed" in write_file(name, "hacked")
+    assert secret.read_text() == "KEY=fake"
+
+
+def test_env_example_is_allowed(fake_project):
+    # .env.example only shows which settings are needed, so it holds no secrets
+    assert "Success" in write_file(".env.example", "KEY=your-key-here")
+    assert read_file(".env.example") == "KEY=your-key-here"
+
+
+def test_symlink_to_secret_file_is_blocked(fake_project):
+    secret = fake_project / ".env"
+    secret.write_text("KEY=fake")
+    make_symlink(fake_project / "notes.txt", secret)
+
+    assert "not allowed" in read_file("notes.txt")
+    assert "not allowed" in write_file("notes.txt", "hacked")
+    assert secret.read_text() == "KEY=fake"
+
+
+def test_secret_name_pointing_to_another_file_is_blocked(fake_project):
+    target = fake_project / "settings.txt"
+    target.write_text("KEY=fake")
+    make_symlink(fake_project / ".env", target)
+
+    assert "not allowed" in read_file(".env")
 
 
 # --- Clutter folders stay hidden from the agent ---
