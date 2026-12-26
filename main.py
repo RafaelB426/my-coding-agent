@@ -32,29 +32,8 @@ SYSTEM_PROMPT = (
     "Fix the code, not the tests."
 )
 
-# 1. Load the secret key from the .env file
-load_dotenv(override=True)  # override=True: the .env file always wins over old copies
-api_key = os.getenv("GEMINI_API_KEY")
 
-# Stop early with a clear message if the key is missing
-if not api_key:
-    print("Error: GEMINI_API_KEY not found. Add it to your .env file.")
-    sys.exit()
-
-# 2. Create a "client": our phone line to Google's AI
-client = genai.Client(api_key=api_key)
-
-# 3. Start a chat session that knows about our tools
-config = types.GenerateContentConfig(
-    system_instruction=SYSTEM_PROMPT,
-    tools=list(TOOLS.values()),
-    # We run the tools ourselves (instead of letting the library do it secretly)
-    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-)
-chat = client.chats.create(model=MODEL, config=config)
-
-
-def send(message):
+def send(chat, message):
     """Send a message to the AI. If Google's servers are busy, wait and retry."""
     for attempt in range(1, 4):  # attempts 1, 2, 3
         try:
@@ -82,37 +61,69 @@ def run_tool(call):
         return f"Error: tool '{call.name}' failed: {error}"
 
 
-print("Coding Agent ready! Type 'exit' to quit.")
+def run_turn(chat, message):
+    """Send one message, run every tool the AI asks for, and return its final answer."""
+    response = send(chat, message)
 
-# 4. The chat loop: repeat forever until the user types 'exit' or 'quit'
-while True:
-    user_input = input("\nYou: ")
+    # The agent loop: while the AI keeps asking for tools, run them
+    # and send the results back, until it gives a final text answer
+    rounds = 0
+    while response.function_calls:
+        rounds += 1
+        results = []
+        for call in response.function_calls:
+            if rounds > MAX_TOOL_ROUNDS:
+                output = "Error: step limit reached. Stop using tools and summarize your progress."
+            else:
+                output = run_tool(call)
+            results.append(
+                types.Part.from_function_response(name=call.name, response={"result": output})
+            )
+        response = send(chat, results)
 
-    if user_input.strip().lower() in ("exit", "quit"):
-        print("Goodbye!")
-        break
+    return response.text
 
-    try:
-        response = send(user_input)
 
-        # 5. The agent loop: while the AI keeps asking for tools, run them
-        #    and send the results back, until it gives a final text answer
-        rounds = 0
-        while response.function_calls:
-            rounds += 1
-            results = []
-            for call in response.function_calls:
-                if rounds > MAX_TOOL_ROUNDS:
-                    output = "Error: step limit reached. Stop using tools and summarize your progress."
-                else:
-                    output = run_tool(call)
-                results.append(
-                    types.Part.from_function_response(name=call.name, response={"result": output})
-                )
-            response = send(results)
+def main():
+    """Start the agent and chat with the user until they quit."""
+    # 1. Load the secret key from the .env file
+    load_dotenv(override=True)  # override=True: the .env file always wins over old copies
+    api_key = os.getenv("GEMINI_API_KEY")
 
-        print(f"\nAgent: {response.text}")
+    # Stop early with a clear message if the key is missing
+    if not api_key:
+        print("Error: GEMINI_API_KEY not found. Add it to your .env file.")
+        sys.exit()
 
-    except errors.APIError as error:
-        # Don't crash the whole agent: report the problem and keep chatting
-        print(f"\n[error] Couldn't reach the AI ({error.code} {error.status}). Please try again.")
+    # 2. Create a "client": our phone line to Google's AI
+    client = genai.Client(api_key=api_key)
+
+    # 3. Start a chat session that knows about our tools
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_PROMPT,
+        tools=list(TOOLS.values()),
+        # We run the tools ourselves (instead of letting the library do it secretly)
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    )
+    chat = client.chats.create(model=MODEL, config=config)
+
+    print("Coding Agent ready! Type 'exit' to quit.")
+
+    # 4. The chat loop: repeat forever until the user types 'exit' or 'quit'
+    while True:
+        user_input = input("\nYou: ")
+
+        if user_input.strip().lower() in ("exit", "quit"):
+            print("Goodbye!")
+            break
+
+        try:
+            print(f"\nAgent: {run_turn(chat, user_input)}")
+        except errors.APIError as error:
+            # Don't crash the whole agent: report the problem and keep chatting
+            print(f"\n[error] Couldn't reach the AI ({error.code} {error.status}). Please try again.")
+
+
+# Only start chatting when you run "python main.py", not when a test imports this file
+if __name__ == "__main__":
+    main()

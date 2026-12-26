@@ -88,6 +88,7 @@ ruff check .
 main.py              Chat loop + agent loop (talks to Gemini, runs tools, retries)
 tools.py             The tools and safety checks (sandbox, secret lock, diff + approval)
 tests/test_tools.py  Unit tests for the safety guardrails
+tests/test_main.py   Unit tests for the agent loop (with a fake AI)
 demo/                Buggy calculator + tests for the self-healing demo
 ```
 
