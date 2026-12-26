@@ -93,6 +93,50 @@ def test_secret_name_pointing_to_another_file_is_blocked(fake_project):
     assert "not allowed" in read_file(".env")
 
 
+# --- The .git folder is off limits: a file in .git/hooks can run code by itself ---
+
+@pytest.fixture
+def fake_git(fake_project):
+    """Add a pretend .git folder (and a normal demo folder) to the fake project."""
+    (fake_project / "demo").mkdir()
+    (fake_project / ".git" / "hooks").mkdir(parents=True)
+    (fake_project / ".git" / "config").write_text("fake git settings")
+    return fake_project
+
+
+# Different ways to spell the same folder
+GIT_SPELLINGS = [".git", ".GIT", "demo/../.git"]
+
+
+@pytest.mark.parametrize("folder", GIT_SPELLINGS)
+def test_list_files_blocks_git_folder(fake_git, folder):
+    assert "Access denied" in list_files(folder)
+
+
+@pytest.mark.parametrize("folder", GIT_SPELLINGS)
+def test_read_file_blocks_git_config(fake_git, folder):
+    assert "Access denied" in read_file(f"{folder}/config")
+
+
+@pytest.mark.parametrize("folder", GIT_SPELLINGS)
+def test_write_file_blocks_git_hooks(fake_git, folder):
+    assert "Access denied" in write_file(f"{folder}/hooks/pre-commit", "hacked")
+    assert not (fake_git / ".git" / "hooks" / "pre-commit").exists()
+
+
+def test_symlink_to_git_folder_is_blocked(fake_git):
+    make_symlink(fake_git / "shortcut", fake_git / ".git")
+
+    assert "Access denied" in list_files("shortcut")
+    assert "Access denied" in read_file("shortcut/config")
+    assert "Access denied" in write_file("shortcut/hooks/pre-commit", "hacked")
+
+
+def test_gitignore_is_still_allowed(fake_git):
+    assert "Success" in write_file(".gitignore", ".env")
+    assert read_file(".gitignore") == ".env"
+
+
 # --- Clutter folders stay hidden from the agent ---
 
 def test_list_files_hides_clutter_folders():
