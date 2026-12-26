@@ -2,6 +2,7 @@ import difflib
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 # Folders the agent doesn't need to see (clutter or private stuff)
 IGNORED = {".git", ".venv", "__pycache__", ".pytest_cache"}
@@ -32,6 +33,16 @@ def is_secret(path: str) -> bool:
         if name == ".env.example":
             continue  # a template with no real secrets in it
         if name == ".env" or name.startswith(".env."):
+            return True
+    return False
+
+
+def is_in_git_folder(path: str) -> bool:
+    """Return True if the path is the .git folder or anything inside it."""
+    # Check the path we were given (abspath tidies up any "..") AND where it really leads
+    for full_path in (os.path.abspath(path), os.path.realpath(path)):
+        # Split into folder names: "C:/project/.git/config" -> "project", ".git", "config"
+        if ".git" in (part.lower() for part in Path(full_path).parts):
             return True
     return False
 
@@ -69,6 +80,10 @@ def list_files(directory: str = ".") -> str:
     if not is_inside_project(directory):
         return f"Error: '{directory}' is outside the project folder. Access denied."
 
+    # Git's own files are off limits: a file in .git/hooks can run code by itself
+    if is_in_git_folder(directory):
+        return f"Error: '{directory}' is inside the .git folder. Access denied."
+
     try:
         names = sorted(os.listdir(directory))
     except FileNotFoundError:
@@ -96,6 +111,10 @@ def read_file(path: str) -> str:
     if not is_inside_project(path):
         return f"Error: '{path}' is outside the project folder. Access denied."
 
+    # Git's own files are off limits: a file in .git/hooks can run code by itself
+    if is_in_git_folder(path):
+        return f"Error: '{path}' is inside the .git folder. Access denied."
+
     # Lock: refuse to open secret files, even if they're inside another folder
     if is_secret(path):
         return f"Error: reading '{path}' is not allowed because it contains secrets."
@@ -119,6 +138,10 @@ def write_file(path: str, content: str) -> str:
     # Fence: refuse anything outside the project folder
     if not is_inside_project(path):
         return f"Error: '{path}' is outside the project folder. Access denied."
+
+    # Git's own files are off limits: a file in .git/hooks can run code by itself
+    if is_in_git_folder(path):
+        return f"Error: '{path}' is inside the .git folder. Access denied."
 
     # Lock: never let the agent overwrite secret files
     if is_secret(path):
