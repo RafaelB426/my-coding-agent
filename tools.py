@@ -6,9 +6,6 @@ import sys
 # Folders the agent doesn't need to see (clutter or private stuff)
 IGNORED = {".git", ".venv", "__pycache__", ".pytest_cache"}
 
-# Files the agent is never allowed to read (they hold secrets)
-BLOCKED_FILES = {".env"}
-
 # The fence: the project folder the agent was started in.
 # realpath = the full, real address; normcase = ignore upper/lower case (Windows)
 PROJECT_ROOT = os.path.normcase(os.path.realpath(os.getcwd()))
@@ -24,6 +21,19 @@ def is_inside_project(path: str) -> bool:
     except ValueError:
         # Happens when the paths are on different drives (like C: vs D:)
         return False
+
+
+def is_secret(path: str) -> bool:
+    """Return True if the path is a secret file, like .env or .env.local."""
+    # Check the name we were given AND the real file it leads to (it may be a symlink)
+    for full_path in (path, os.path.realpath(path)):
+        # lower() because Windows treats ".ENV" and ".env" as the same file
+        name = os.path.basename(full_path).lower()
+        if name == ".env.example":
+            continue  # a template with no real secrets in it
+        if name == ".env" or name.startswith(".env."):
+            return True
+    return False
 
 
 def ask_permission(question: str) -> bool:
@@ -87,7 +97,7 @@ def read_file(path: str) -> str:
         return f"Error: '{path}' is outside the project folder. Access denied."
 
     # Lock: refuse to open secret files, even if they're inside another folder
-    if os.path.basename(path) in BLOCKED_FILES:
+    if is_secret(path):
         return f"Error: reading '{path}' is not allowed because it contains secrets."
 
     try:
@@ -111,7 +121,7 @@ def write_file(path: str, content: str) -> str:
         return f"Error: '{path}' is outside the project folder. Access denied."
 
     # Lock: never let the agent overwrite secret files
-    if os.path.basename(path) in BLOCKED_FILES:
+    if is_secret(path):
         return f"Error: writing to '{path}' is not allowed because it contains secrets."
 
     try:
