@@ -1,4 +1,5 @@
 import os
+import random
 import sys
 import time
 
@@ -22,6 +23,9 @@ TOOLS = {
 # Safety cap: the most tool rounds allowed for one message (prevents endless loops)
 MAX_TOOL_ROUNDS = 15
 
+# How many times to try sending a message before giving up
+MAX_ATTEMPTS = 3
+
 # Standing instructions the AI follows for the whole conversation
 SYSTEM_PROMPT = (
     "You are a helpful coding agent working inside the user's project folder. "
@@ -34,15 +38,20 @@ SYSTEM_PROMPT = (
 
 
 def send(chat, message):
-    """Send a message to the AI. If Google's servers are busy, wait and retry."""
-    for attempt in range(1, 4):  # attempts 1, 2, 3
+    """Send a message to the AI. If Google is busy or says "slow down", wait and retry."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):  # attempts 1, 2, 3
         try:
             return chat.send_message(message)
-        except errors.ServerError:
-            if attempt == 3:
-                raise  # Out of retries: give up and let the error through
-            wait = attempt * 5  # wait longer each time: 5s, then 10s
-            print(f"  [busy] Google's servers are busy. Retrying in {wait}s...")
+        except errors.APIError as error:
+            # 429 = we sent too many requests, 500 and up = Google's servers have a problem.
+            # Anything else (like 400 = bad request) would fail again, so don't retry it.
+            can_retry = error.code == 429 or error.code >= 500
+            if not can_retry or attempt == MAX_ATTEMPTS:
+                raise  # Give up and let the error through
+            # Wait longer each time (about 5s, then 10s), plus a little randomness
+            # so that many agents don't all come back at the same moment
+            wait = attempt * 5 + random.uniform(0, 2)
+            print(f"  [busy] Google asked us to wait ({error.code}). Retrying in {wait:.0f}s...")
             time.sleep(wait)
 
 

@@ -14,7 +14,7 @@ A lightweight, terminal-based AI coding agent built from scratch in Python, powe
   - **Secret lock:** `.env` files can never be read or overwritten
   - **Human in the loop:** every file write shows a colored diff, and every command needs `[y/n]` approval (safe by default)
   - **Step limit:** caps tool rounds per message so the agent can't loop forever
-- **Resilient:** automatically retries with backoff when the AI servers are busy
+- **Resilient:** retries a few times, waiting longer each time, when the AI servers are busy or rate-limit you
 
 ## How it works
 
