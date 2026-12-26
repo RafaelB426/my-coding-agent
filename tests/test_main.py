@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from google.genai import errors
 
 import main
 
@@ -16,7 +17,10 @@ class FakeChat:
 
     def send_message(self, message):
         self.messages.append(message)
-        return self.replies.pop(0)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply  # pretend Google sent back an error
+        return reply
 
 
 def tool_reply(tool_name, **args):
@@ -71,3 +75,53 @@ def test_step_limit_gives_the_ai_one_last_call_to_sum_up(count_tool):
     assert main.run_turn(chat, "do a lot") == "Here is my progress"
     assert len(count_tool) == 3
     assert len(chat.messages) == 5
+
+
+# --- Retrying: wait and try again, but only when waiting could help ---
+
+@pytest.fixture
+def waits(monkeypatch):
+    """Replace the real sleep with a list of how long we would have waited."""
+    seconds = []
+    monkeypatch.setattr(main.time, "sleep", seconds.append)
+    return seconds
+
+
+def api_error(code):
+    """A fake error from Google. Codes in the 400s are ClientError, 500s are ServerError."""
+    kind = errors.ServerError if code >= 500 else errors.ClientError
+    return kind(code, {"error": {"status": "FAKE", "message": "fake error"}})
+
+
+def test_rate_limit_is_retried_until_it_works(waits):
+    chat = FakeChat([api_error(429), api_error(429), text_reply("made it")])
+
+    assert main.send(chat, "hello").text == "made it"
+    assert len(chat.messages) == 3
+    assert 0 < waits[0] < waits[1]  # the second wait is longer
+
+
+def test_other_client_errors_fail_immediately(waits):
+    chat = FakeChat([api_error(400), text_reply("should never get here")])
+
+    with pytest.raises(errors.ClientError):
+        main.send(chat, "hello")
+    assert len(chat.messages) == 1
+    assert waits == []
+
+
+@pytest.mark.parametrize("code", [429, 503])
+def test_running_out_of_retries_raises_the_error(waits, code):
+    chat = FakeChat([api_error(code)] * 10)
+
+    with pytest.raises(errors.APIError) as caught:
+        main.send(chat, "hello")
+    assert caught.value.code == code
+    assert len(chat.messages) == 3
+    assert len(waits) == 2  # no point waiting after the last try
+
+
+def test_waits_are_a_little_random(waits):
+    for _ in range(5):
+        main.send(FakeChat([api_error(503), text_reply("ok")]), "hello")
+    assert len(set(waits)) > 1
