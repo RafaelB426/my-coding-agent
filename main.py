@@ -70,9 +70,14 @@ def run_turn(chat, message):
     rounds = 0
     while response.function_calls:
         rounds += 1
+        if rounds > MAX_TOOL_ROUNDS + 1:
+            # The AI already had its one last chance to sum up, so stop for real
+            return "I hit the step limit, so I stopped before finishing."
+
         results = []
         for call in response.function_calls:
             if rounds > MAX_TOOL_ROUNDS:
+                # Over the limit: don't run the tool, just ask for a summary
                 output = "Error: step limit reached. Stop using tools and summarize your progress."
             else:
                 output = run_tool(call)
