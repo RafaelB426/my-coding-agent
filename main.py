@@ -2,6 +2,8 @@ import os
 import random
 import sys
 import time
+from collections.abc import Callable
+from typing import Protocol
 
 from dotenv import load_dotenv
 from google import genai
@@ -13,7 +15,7 @@ from tools import list_files, read_file, run_tests, visible, write_file
 MODEL = "gemini-3.5-flash-lite"
 
 # The playbook: tool name -> the Python function that runs it
-TOOLS = {
+TOOLS: dict[str, Callable[..., str]] = {
     "list_files": list_files,
     "read_file": read_file,
     "write_file": write_file,
@@ -37,7 +39,17 @@ SYSTEM_PROMPT = (
 )
 
 
-def send(chat, message):
+# What we send to the AI: the user's text, or a list of tool results
+Message = str | list[types.PartUnionDict]
+
+
+class Chat(Protocol):
+    """Anything with a send_message method: the real Gemini chat, or a fake one in tests."""
+
+    def send_message(self, message: Message) -> types.GenerateContentResponse: ...
+
+
+def send(chat: Chat, message: Message) -> types.GenerateContentResponse:
     """Send a message to the AI. If Google is busy or says "slow down", wait and retry."""
     for attempt in range(1, MAX_ATTEMPTS + 1):  # attempts 1, 2, 3
         try:
@@ -53,14 +65,16 @@ def send(chat, message):
             wait = attempt * 5 + random.uniform(0, 2)
             print(f"  [busy] Google asked us to wait ({error.code}). Retrying in {wait:.0f}s...")
             time.sleep(wait)
+    # The loop always returns or raises, but the type checker can't tell
+    raise RuntimeError("send() ran out of attempts")
 
 
-def run_tool(call):
+def run_tool(call: types.FunctionCall) -> str:
     """Run one tool the AI asked for and return the result as text."""
     args = call.args or {}
     print(f"  [tool] {visible(f'{call.name}({args})')}")
 
-    tool = TOOLS.get(call.name)
+    tool = TOOLS.get(call.name or "")
     if tool is None:
         return f"Error: unknown tool '{call.name}'."
 
@@ -70,7 +84,7 @@ def run_tool(call):
         return f"Error: tool '{call.name}' failed: {error}"
 
 
-def run_turn(chat, message):
+def run_turn(chat: Chat, message: str) -> str | None:
     """Send one message, run every tool the AI asks for, and return its final answer."""
     response = send(chat, message)
 
@@ -83,7 +97,7 @@ def run_turn(chat, message):
             # The AI already had its one last chance to sum up, so stop for real
             return "I hit the step limit, so I stopped before finishing."
 
-        results = []
+        results: list[types.PartUnionDict] = []
         for call in response.function_calls:
             if rounds > MAX_TOOL_ROUNDS:
                 # Over the limit: don't run the tool, just ask for a summary
@@ -91,14 +105,14 @@ def run_turn(chat, message):
             else:
                 output = run_tool(call)
             results.append(
-                types.Part.from_function_response(name=call.name, response={"result": output})
+                types.Part.from_function_response(name=call.name or "", response={"result": output})
             )
         response = send(chat, results)
 
     return response.text
 
 
-def main():
+def main() -> None:
     """Start the agent and chat with the user until they quit."""
     # 1. Load the secret key from the .env file
     load_dotenv(override=True)  # override=True: the .env file always wins over old copies
