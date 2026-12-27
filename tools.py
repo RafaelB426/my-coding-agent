@@ -206,8 +206,17 @@ def run_tests(path: str = ".") -> str:
     except subprocess.TimeoutExpired:
         return "Error: the tests took longer than 60 seconds and were stopped."
 
-    # returncode 0 = every test passed; anything else = something failed
-    status = "ALL TESTS PASSED" if result.returncode == 0 else "SOME TESTS FAILED"
+    # pytest's exit code says how it went
+    if result.returncode == 0:
+        status = "ALL TESTS PASSED"
+    elif result.returncode == 1:
+        status = "SOME TESTS FAILED"
+    elif result.returncode == 5:
+        status = "NO TESTS FOUND"
+    else:
+        # For example, a typo stopped pytest from loading the test file
+        status = f"TESTS COULD NOT RUN (pytest exit code {result.returncode})"
+
     output = result.stdout + result.stderr
     print(f"  [tests] {status}")
     # Only send the last 4000 characters so we don't flood the AI
