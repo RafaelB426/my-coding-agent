@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 
-from tools import list_files, read_file, run_tests, write_file
+from tools import list_files, read_file, run_tests, visible, write_file
 
 # Which Gemini model to use ("flash-lite" = fast and free-tier friendly)
 MODEL = "gemini-3.5-flash-lite"
@@ -58,7 +58,7 @@ def send(chat, message):
 def run_tool(call):
     """Run one tool the AI asked for and return the result as text."""
     args = call.args or {}
-    print(f"  [tool] {call.name}({args})")
+    print(f"  [tool] {visible(f'{call.name}({args})')}")
 
     tool = TOOLS.get(call.name)
     if tool is None:

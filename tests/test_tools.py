@@ -184,3 +184,48 @@ def test_run_tests_reports_the_right_status(fake_project, code, status):
 
 def test_run_tests_reports_a_missing_file_as_an_error(fake_project):
     assert run_tests("test_missing.py").startswith("TESTS COULD NOT RUN")  # exit code 4
+
+
+# --- Safe previews: hidden terminal codes must not hide what we're approving ---
+
+ERASE_LINE = "\x1b[2K\r"  # tells the terminal to wipe the current line and start it again
+
+
+def test_diff_shows_codes_that_would_hide_a_line(fake_project, capsys):
+    # Printed raw, the terminal would wipe "delete_everything()" and only show "safe()"
+    write_file("app.py", f"delete_everything(){ERASE_LINE}safe()\n")
+
+    screen = capsys.readouterr().out
+    assert ERASE_LINE not in screen
+    assert r"delete_everything()\x1b[2K\rsafe()" in screen
+    # Only the preview changes. The file gets exactly what the AI sent.
+    assert b"delete_everything()\x1b[2K\rsafe()" in (fake_project / "app.py").read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("char", "shown"),
+    [("\x0c", r"\x0c"), ("\x85", r"\x85"), ("\u2028", r"\u2028"), ("\u202e", r"\u202e")],
+)
+def test_diff_shows_other_invisible_characters(fake_project, capsys, char, shown):
+    write_file("app.py", f"before{char}after")
+    assert f"before{shown}after" in capsys.readouterr().out
+
+
+def test_diff_keeps_tabs_and_our_own_colors(fake_project, capsys):
+    (fake_project / "app.py").write_text("\told\n")
+    write_file("app.py", "\tnew\n")
+
+    screen = capsys.readouterr().out
+    assert "\033[31m-\told\033[0m" in screen  # red
+    assert "\033[32m+\tnew\033[0m" in screen  # green
+
+
+def test_hidden_codes_in_paths_are_shown(fake_project, monkeypatch, capsys):
+    monkeypatch.setattr(tools, "ask_permission", lambda question: False)
+    write_file(f"bad{ERASE_LINE}.py", "x = 1")
+    run_tests(f"bad{ERASE_LINE}.py")
+
+    screen = capsys.readouterr().out
+    assert ERASE_LINE not in screen
+    assert r"write to 'bad\x1b[2K\r.py'" in screen
+    assert r"run: pytest bad\x1b[2K\r.py" in screen

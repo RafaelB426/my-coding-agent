@@ -125,3 +125,13 @@ def test_waits_are_a_little_random(waits):
     for _ in range(5):
         main.send(FakeChat([api_error(503), text_reply("ok")]), "hello")
     assert len(set(waits)) > 1
+
+
+# --- Tool requests are printed safely ---
+
+def test_hidden_codes_in_tool_requests_are_shown(capsys):
+    main.run_tool(SimpleNamespace(name="bad\x1b[2K", args={"path": "x\x1b[2K"}))
+
+    screen = capsys.readouterr().out
+    assert "\x1b" not in screen
+    assert r"bad\x1b[2K({'path': 'x\x1b[2K'})" in screen
