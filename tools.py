@@ -53,16 +53,31 @@ def ask_permission(question: str) -> bool:
     return answer.strip().lower() in ("y", "yes")
 
 
+def visible(text: str) -> str:
+    """Swap invisible characters for visible text, like \\x1b, so nothing can hide on screen."""
+    return "".join(
+        # Tabs are fine to print. unicode_escape turns a hidden character into its code.
+        char if char.isprintable() or char == "\t" else char.encode("unicode_escape").decode()
+        for char in text
+    )
+
+
+def split_lines(text: str) -> list[str]:
+    """Split text at normal line breaks only, so other hidden breaks still show up."""
+    return text.removesuffix("\n").split("\n") if text else []
+
+
 def show_diff(path: str, old: str, new: str) -> None:
     """Print the changes between the old and new text: red = removed, green = added."""
     changes = difflib.unified_diff(
-        old.splitlines(),
-        new.splitlines(),
+        split_lines(old),
+        split_lines(new),
         fromfile=f"{path} (before)",
         tofile=f"{path} (after)",
         lineterm="",
     )
-    for line in changes:
+    for change in changes:
+        line = visible(change)  # do this before adding our own colors
         if line.startswith("+") and not line.startswith("+++"):
             print(f"\033[32m{line}\033[0m")  # green
         elif line.startswith("-") and not line.startswith("---"):
@@ -158,7 +173,7 @@ def write_file(path: str, content: str) -> str:
             return f"No changes needed: '{path}' already has this content."
 
         # Show the human a preview and ask before changing anything
-        print(f"\n  The agent wants to write to '{path}':")
+        print(f"\n  The agent wants to write to '{visible(path)}':")
         show_diff(path, old_content, content)
         if not ask_permission("  Apply this change?"):
             return "The user declined this change. Ask them what they would like instead."
@@ -186,7 +201,7 @@ def run_tests(path: str = ".") -> str:
         return f"Error: '{path}' is not a valid test path inside the project."
 
     # Human in the loop: running commands needs permission too
-    print(f"\n  The agent wants to run: pytest {path}")
+    print(f"\n  The agent wants to run: pytest {visible(path)}")
     if not ask_permission("  Run this command?"):
         return "The user declined to run the tests."
 
