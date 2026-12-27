@@ -82,9 +82,10 @@ The safety guardrails have their own unit tests:
 ```powershell
 pytest
 ruff check .
+mypy --strict main.py tools.py tests
 ```
 
-`ruff` looks for common code mistakes. GitHub runs both commands on Windows and Linux for every pull request and every push to `main`.
+`ruff` looks for common code mistakes, and `mypy` checks that the types match (for example, that text isn't used as a number). GitHub runs all three commands on Windows and Linux for every pull request and every push to `main`.
 
 ## Project structure
 
