@@ -164,3 +164,23 @@ def test_run_tests_hides_the_api_key(fake_project, monkeypatch):
     assert "ALL TESTS PASSED" in output
     # The agent itself still needs the key, so it must not be removed for good
     assert os.environ["GEMINI_API_KEY"] == "fake-key-123"
+
+
+# --- Test results: say what really happened, so the AI doesn't chase fake bugs ---
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        ("def test_ok():\n    assert True\n", "ALL TESTS PASSED"),  # pytest exit code 0
+        ("def test_bad():\n    assert False\n", "SOME TESTS FAILED"),  # exit code 1
+        ("this is not python\n", "TESTS COULD NOT RUN"),  # exit code 2
+        ("x = 1\n", "NO TESTS FOUND"),  # exit code 5
+    ],
+)
+def test_run_tests_reports_the_right_status(fake_project, code, status):
+    (fake_project / "test_sample.py").write_text(code)
+    assert run_tests("test_sample.py").startswith(status)
+
+
+def test_run_tests_reports_a_missing_file_as_an_error(fake_project):
+    assert run_tests("test_missing.py").startswith("TESTS COULD NOT RUN")  # exit code 4
